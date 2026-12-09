@@ -39,6 +39,10 @@ Speed comes from doing the least work possible, not from clever math:
 python3 main.py   # reads /input/<id>.in, writes /output/<id>.out
 ```
 
+The input/output directories come from `MAKEFUN_INPUT_DIR` /
+`MAKEFUN_OUTPUT_DIR` when the harness sets them, and default to `/input`
+and `/output` otherwise.
+
 Standard library only, no network, no dependencies.
 
 ## Local results

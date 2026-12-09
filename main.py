@@ -1,7 +1,9 @@
 """Shortest-path solver: one Dijkstra run per distinct source.
 
 Reads one case from /input/<id>.in, writes one answer per query to
-/output/<id>.out. Falls back to stdin/stdout only when /input is empty.
+/output/<id>.out. The directories come from MAKEFUN_INPUT_DIR /
+MAKEFUN_OUTPUT_DIR when the harness sets them, else /input and /output.
+Falls back to stdin/stdout only when the input directory is empty.
 
 Design for speed (CPU time is the score):
   * whole-file parse: a single map(int, data.split()) pass;
@@ -99,18 +101,20 @@ def solve(nums):
 
 
 def main():
+    in_dir = os.environ.get("MAKEFUN_INPUT_DIR", "/input")
+    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
     names = []
     try:
-        names = sorted(os.listdir("/input"))
+        names = sorted(os.listdir(in_dir))
     except OSError:
         pass
     names = [nm for nm in names if nm.endswith(".in")]
     if names:
         nm = names[0]
-        with open(os.path.join("/input", nm), "rb") as f:
+        with open(os.path.join(in_dir, nm), "rb") as f:
             data = f.read()
-        out_path = os.path.join("/output", nm[:-3] + ".out")
-        os.makedirs("/output", exist_ok=True)
+        out_path = os.path.join(out_dir, nm[:-3] + ".out")
+        os.makedirs(out_dir, exist_ok=True)
     else:
         data = sys.stdin.buffer.read()
         out_path = None
