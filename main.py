@@ -8,12 +8,18 @@ otherwise /input is used. No stdin fallback: stdin is closed in grading.
 
 Design for speed (CPU time is the score):
   * whole-file parse: a single map(int, data.split()) pass;
-  * flat adjacency arrays (head/next/to/w) -- no per-edge tuples or dicts;
+  * flat adjacency arrays (head/next/to/w) built from C-speed slices
+    of the token list -- no per-edge tuples or dicts;
   * one dist array shared by all sources, guarded by a version stamp, so a
     new source costs O(1) instead of a fresh O(N) list;
   * queries grouped by source, then by target, so each distinct (s, t) pair
     is answered once and Dijkstra stops as soon as every target of the
-    current source is settled;
+    current source is settled; targets of the running source are
+    registered in a flat `want` list, so settling one is a list-index
+    read instead of a dict pop per heap pop;
+  * heap entries are single ints, (dist << shift) | node, instead of
+    (dist, node) tuples: no tuple allocation per push and plain int
+    comparison in the sift (shift covers the node id range);
   * exact Python ints throughout -- answers pass 2**53, so no floats.
 """
 
@@ -28,22 +34,16 @@ def solve(nums):
     q = nums[2]
 
     head = [-1] * n
-    to = [0] * m
-    wt = [0] * m
+    to = nums[4:3 + 3 * m:3]
+    wt = nums[5:3 + 3 * m:3]
     nxt = [-1] * m
-    i = 3
-    for e in range(m):
-        u = nums[i]
-        v = nums[i + 1]
-        w = nums[i + 2]
-        i += 3
-        to[e] = v
-        wt[e] = w
+    for e, u in enumerate(nums[3:3 + 3 * m:3]):
         nxt[e] = head[u]
         head[u] = e
 
     ans = [-1] * q
     by_src = {}
+    i = 3 + 3 * m
     for qi in range(q):
         s = nums[i]
         t = nums[i + 1]
@@ -64,21 +64,29 @@ def solve(nums):
     if by_src:
         dist = [0] * n
         seen = [0] * n
+        want = [None] * n
         token = 0
+        shift = max(1, (n - 1).bit_length())
+        mask = (1 << shift) - 1
         push = heappush
         pop = heappop
         for s, tgts in by_src.items():
             token += 1
             dist[s] = 0
             seen[s] = token
-            heap = [(0, s)]
+            heap = [s]
             remaining = len(tgts)
+            for t, lst in tgts.items():
+                want[t] = lst
             while heap and remaining:
-                du, u = pop(heap)
+                key = pop(heap)
+                du = key >> shift
+                u = key & mask
                 if du != dist[u]:
                     continue
-                lst = tgts.pop(u, None)
+                lst = want[u]
                 if lst is not None:
+                    want[u] = None
                     for qi in lst:
                         ans[qi] = du
                     remaining -= 1
@@ -91,13 +99,11 @@ def solve(nums):
                     if seen[v] != token or nd < dist[v]:
                         seen[v] = token
                         dist[v] = nd
-                        push(heap, (nd, v))
+                        push(heap, (nd << shift) | v)
                     e = nxt[e]
             if remaining:
-                for t, lst in tgts.items():
-                    if seen[t] != token:
-                        for qi in lst:
-                            ans[qi] = -1
+                for t in tgts:
+                    want[t] = None
     return ans
 
 
