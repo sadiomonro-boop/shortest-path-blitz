@@ -3,7 +3,8 @@
 Reads one case from /input/<id>.in, writes one answer per query to
 /output/<id>.out. The directories come from MAKEFUN_INPUT_DIR /
 MAKEFUN_OUTPUT_DIR when the harness sets them, else /input and /output.
-Falls back to stdin/stdout only when the input directory is empty.
+The env input dir is used only when it actually holds a .in file;
+otherwise /input is used. No stdin fallback: stdin is closed in grading.
 
 Design for speed (CPU time is the score):
   * whole-file parse: a single map(int, data.split()) pass;
@@ -100,38 +101,45 @@ def solve(nums):
     return ans
 
 
+def _in_files(d):
+    try:
+        names = sorted(os.listdir(d))
+    except OSError:
+        return []
+    return [nm for nm in names if nm.endswith(".in")]
+
+
 def main():
     in_dir = os.environ.get("MAKEFUN_INPUT_DIR", "/input")
     out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
-    names = []
-    try:
-        names = sorted(os.listdir(in_dir))
-    except OSError:
-        pass
-    names = [nm for nm in names if nm.endswith(".in")]
-    if names:
-        nm = names[0]
-        with open(os.path.join(in_dir, nm), "rb") as f:
-            data = f.read()
-        out_path = os.path.join(out_dir, nm[:-3] + ".out")
-        os.makedirs(out_dir, exist_ok=True)
-    else:
-        data = sys.stdin.buffer.read()
-        out_path = None
+    names = _in_files(in_dir)
+    if not names and in_dir != "/input":
+        # Env dir has no .in file: fall back to the literal /input.
+        in_dir = "/input"
+        names = _in_files(in_dir)
+    if not names:
+        sys.stderr.write("error: no .in file found in %s\n" % in_dir)
+        sys.exit(2)
+    if len(names) > 1:
+        sys.stderr.write(
+            "error: multiple .in files in %s: %s\n" % (in_dir, ", ".join(names))
+        )
+        sys.exit(2)
+    nm = names[0]
+    with open(os.path.join(in_dir, nm), "rb") as f:
+        data = f.read()
+    out_path = os.path.join(out_dir, nm[:-3] + ".out")
+    os.makedirs(out_dir, exist_ok=True)
 
     nums = list(map(int, data.split())) if data else []
     if not nums:
-        if out_path is not None:
-            with open(out_path, "w") as f:
-                f.write("")
+        with open(out_path, "w") as f:
+            f.write("")
         return
     ans = solve(nums)
     text = "\n".join(map(str, ans)) + "\n"
-    if out_path is not None:
-        with open(out_path, "w") as f:
-            f.write(text)
-    else:
-        sys.stdout.write(text)
+    with open(out_path, "w") as f:
+        f.write(text)
 
 
 if __name__ == "__main__":
